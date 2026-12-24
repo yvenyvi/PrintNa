@@ -7,9 +7,15 @@ import type { Crop } from './crop'
 import { readPdf } from './pdfImport'
 import './style.css'
 
-type Photo = { id: string; name: string; url: string; width: number; height: number; grayscale?: boolean; keepProportions?: boolean;
+type Photo = { id: string; name: string; url: string; width: number; height: number; grayscale?: boolean; keepProportions?: boolean; blackBorder?: boolean;
   cropped?: { crop: Crop; url: string; width: number; height: number }; pdfSize?: { width: number; height: number } }
 type PrintSheet = { width: number; height: number; landscape: boolean; grayscale: boolean }
+const imageTypes: Record<string, string> = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', jiff: 'image/jpeg',
+  png: 'image/png', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp',
+  avif: 'image/avif', ico: 'image/x-icon',
+}
+const acceptedFiles = [...Object.keys(imageTypes), 'pdf'].map(extension => `.${extension}`).join(',')
 type PrintBridge = {
   open_printer_settings: () => Promise<void>
   list_printers: () => Promise<string[]>
@@ -134,8 +140,10 @@ function App() {
           }))
           continue
         }
-        if (!/\.(jpg|jpeg|png)$/i.test(file.name)) throw new Error()
-        const photo = { id: String(nextPhotoId.current++), name: file.name, url: URL.createObjectURL(file), width: 0, height: 0 }
+        const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
+        if (!Object.hasOwn(imageTypes, extension)) throw new Error()
+        const imageFile = file.slice(0, file.size, imageTypes[extension])
+        const photo = { id: String(nextPhotoId.current++), name: file.name, url: URL.createObjectURL(imageFile), width: 0, height: 0 }
         next.push(photo)
         const source = new Image()
         source.src = photo.url
@@ -145,7 +153,7 @@ function App() {
       }
     } catch {
       next.forEach(photo => URL.revokeObjectURL(photo.url))
-      if (request === fileRequest.current) setFileError('Choose a readable PDF, JPG, or PNG. Unlock password-protected PDFs before importing.')
+      if (request === fileRequest.current) setFileError('Could not open a selected file. Choose a supported image or an unlocked PDF.')
       return
     } finally {
       if (request === fileRequest.current) setImporting(false)
@@ -572,6 +580,16 @@ function App() {
         </section>
         {selected && <section className="image-editor">
           <h2>Edit image</h2>
+          <label className="size-toggle">
+            <input type="checkbox" checked={Boolean(selected.photo.blackBorder)} onChange={event => {
+              const blackBorder = event.target.checked
+              photosRef.current = photosRef.current.map(photo =>
+                photo.id === selected.id ? { ...photo, blackBorder } : photo,
+              )
+              setPhotos(photosRef.current)
+            }} />
+            Black border
+          </label>
           <div className="choices">
             <button onClick={() => setCropping(true)}>Crop</button>
             <button onClick={() => {
@@ -676,7 +694,7 @@ function App() {
           <h2>Images</h2>
           <label className="file-picker">
             {importing ? 'Opening files…' : photos.length ? 'Add images or PDFs' : 'Choose images or PDFs'}
-            <input type="file" aria-label="Choose images or PDFs" accept=".jpg,.jpeg,.png,.pdf" multiple disabled={importing}
+            <input type="file" aria-label="Choose images or PDFs" accept={acceptedFiles} multiple disabled={importing}
               onChange={event => {
                 if (event.target.files?.length) void openPhotos(event.target.files)
                 event.target.value = ''
@@ -803,7 +821,7 @@ function App() {
                   left: `${slot.left / width * 100}%`, top: `${slot.top / height * 100}%`,
                   width: `${slot.width / width * 100}%`, height: `${slot.height / height * 100}%`,
                 }}>
-                <button className="select-image" type="button" aria-label={`Edit ${slot.photo.name}, image ${index + 1} on sheet ${pageIndex + 1}`}
+                <button className={slot.photo.blackBorder ? 'select-image black-border' : 'select-image'} type="button" aria-label={`Edit ${slot.photo.name}, image ${index + 1} on sheet ${pageIndex + 1}`}
                   aria-pressed={slot.id === selectedId} onClick={() => setSelectedId(slot.id)}>
                   <img src={slot.photo.cropped?.url ?? slot.photo.url} alt="" draggable={false} style={{
                     objectFit: slot.exactSize ? fit : 'contain',

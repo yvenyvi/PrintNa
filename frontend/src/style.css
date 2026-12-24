@@ -143,6 +143,13 @@ h1 { font-size: 14px; letter-spacing: -0.01em; }
   background: transparent; cursor: move;
 }
 .select-image img { display: block; position: absolute; left: 50%; top: 50%; }
+.select-image.black-border::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 0.3mm solid black;
+  pointer-events: none;
+}
 .sheet-group { width: 100%; display: grid; justify-items: center; gap: 8px; }
 @media screen {
   .stage { grid-template-columns: minmax(0, 1fr); }
